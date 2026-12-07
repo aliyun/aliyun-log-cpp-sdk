@@ -402,11 +402,6 @@ TEST_CASE("LOGAdapter and LOGClient default to hmac-sha256 V1 signatures")
     CHECK(LOGAdapter::GetUrlSignature("GET", "/logstores", headers, params, "", "mockAccessKeySecret") ==
           "c81KP+hRdkNKYvlSWyTK9xHLvA3tfVyWbWvAK3Kv2Hg=");
 
-    std::map<std::string, std::string> sha1Headers = headers;
-    sha1Headers[X_LOG_SIGNATUREMETHOD] = HMAC_SHA1;
-    CHECK(LOGAdapter::GetUrlSignature("GET", "/logstores", sha1Headers, params, "", "mockAccessKeySecret", BASE64_SHA1_MD5) ==
-          "KiG86LbWbC4erRw+HYfKh/ebiT0=");
-
     ResetTransport("{\"count\":0,\"total\":0,\"logstores\":[]}");
     TestClient client("https://logs.example.com");
     client.ListLogStores("demo");

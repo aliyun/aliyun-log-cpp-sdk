@@ -10,7 +10,7 @@
 #include <ctime>
 namespace ALIYUN_LOG_SDK_NAMESPACE
 {
-typedef enum{BASE64_SHA1_MD5, BASE64_SHA256_MD5} LOGSigType;
+typedef enum{BASE64_SHA256_MD5} LOGSigType;
 const uint32_t CONNECT_TIMEOUT = 5; //second
 
 class RequestClosure;
@@ -19,7 +19,6 @@ class CodecTool
 {
 public:
     static std::string CalcMD5(const std::string& message);
-    static std::string CalcSHA1(const std::string& message, const std::string& key);
     static std::string CalcSHA256(const std::string& message, const std::string& key);
     static std::string Base64Enconde(const std::string& message);
 
