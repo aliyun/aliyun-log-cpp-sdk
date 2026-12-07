@@ -364,7 +364,7 @@ void LOGClient::SetCommonHeader(map<string, string>& httpHeader, int32_t content
     httpHeader[HOST] = host;
     httpHeader[USER_AGENT] = mUserAgent;
     httpHeader[X_LOG_APIVERSION] = LOG_API_VERSION;
-    httpHeader[X_LOG_SIGNATUREMETHOD] = HMAC_SHA1;
+    httpHeader[X_LOG_SIGNATUREMETHOD] = HMAC_SHA256;
     httpHeader[DATE] = CodecTool::GetDateString();
     httpHeader[CONTENT_LENGTH] = std::to_string(contentLength);
     if(!mSecurityToken.empty())

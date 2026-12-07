@@ -90,7 +90,7 @@ extern const char *const X_LOG_CPU_CORES = "x-log-cpu-cores";
 
 extern const char* const HTTP_ACCEPT = "accept";
 extern const char* const DEFLATE = "deflate";
-extern const char* const HMAC_SHA1 = "hmac-sha1";
+extern const char* const HMAC_SHA256 = "hmac-sha256";
 extern const char* const CONTENT_TYPE = "Content-Type";
 extern const char* const CONTENT_LENGTH = "Content-Length";
 extern const char* const CONTENT_MD5 = "Content-MD5";
@@ -146,11 +146,11 @@ std::string CodecTool::CalcMD5(const std::string& message)
     DoMd5((const uint8_t*)message.data(), message.length(), md5);
     return HexToString(md5);
 }
-std::string CodecTool::CalcSHA1(const std::string& message, const std::string& key)
+std::string CodecTool::CalcSHA256(const std::string& message, const std::string& key)
 {
-    HMAC hmac(reinterpret_cast<const uint8_t*>(key.data()), key.size()); 
+    HmacSHA256 hmac(reinterpret_cast<const uint8_t*>(key.data()), key.size());
     hmac.add(reinterpret_cast<const uint8_t*>(message.data()), message.size());
-    return string(reinterpret_cast<const char*>(hmac.result()),SHA1_DIGEST_BYTES);
+    return string(reinterpret_cast<const char*>(hmac.result()), SHA256_DIGEST_BYTES);
 }
 std::string CodecTool::Base64Enconde(const std::string& message)
 {
@@ -408,7 +408,7 @@ string LOGAdapter::GetUrlSignature(const string& httpMethod, const string& opera
     }
     switch(sigType)
     {
-    case BASE64_SHA1_MD5:
+    case BASE64_SHA256_MD5:
         osstream.append(httpMethod);
         osstream.append("\n");
         osstream.append(contentMd5);
@@ -439,7 +439,7 @@ string LOGAdapter::GetUrlSignature(const string& httpMethod, const string& opera
             osstream.append("=");
             osstream.append(iter->second);
         }
-        signature=CodecTool::Base64Enconde(CodecTool::CalcSHA1(osstream, signKey));
+        signature = CodecTool::Base64Enconde(CodecTool::CalcSHA256(osstream, signKey));
         break;
     default:
         throw LOGException(LOGE_NOT_IMPLEMENTED, "Signature Version does not support.");

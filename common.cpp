@@ -2,44 +2,6 @@
 #include "lz4.h"
 #include <cstdint>
 
-#if defined(_MSC_VER)
-
-#include <stdlib.h>
-#define __sls_swap32 _byteswap_ulong
-
-#elif defined(__APPLE__)
-
-#include <libkern/OSByteOrder.h>
-#define __sls_swap32(x) OSSwapInt32(x)
-
-#elif defined(__linux__)
-
-#include <byteswap.h>
-#define __sls_swap32(x) bswap_32(x)
-
-#elif defined(__FreeBSD__)
-
-#include <sys/endian.h>
-#define __sls_swap32(x) bswap32(x)
-
-#elif defined(__OpenBSD__)
-
-#include <sys/types.h>
-#define __sls_swap32(x) swap32(x)
-
-#else
-
-static uint32_t __sls_swap32 (uint32_t x)
-{
-    return  ((x << 24) & 0xff000000 ) |
-            ((x <<  8) & 0x00ff0000 ) |
-            ((x >>  8) & 0x0000ff00 ) |
-            ((x >> 24) & 0x000000ff );
-}
-
-#endif
-
-
 namespace ALIYUN_LOG_SDK_NAMESPACE
 {
 /////////////////////////////////////////////// MACRO //////////////////////////////////////////////////
@@ -352,146 +314,7 @@ void DoMd5(const uint8_t* poolIn, const uint64_t inputBytesNum, uint8_t md5[16])
     }
 }///DoMd5
 
-/*
-* define the rotate left (circular left shift) operation
-*/
-#define rotl(v,b) (((v)<<(b))|((v)>>(32-(b))))
-
-/*
-* Define the basic SHA-1 functions F1 ~ F4. Note that the exclusive-OR
-* operation (^) in F1 and F3 may be replaced by a bitwise OR operation
-* (|), which produce identical results. 
-*
-* F1 is used in ROUND  0~19, F2 is used in ROUND 20~39
-* F3 is used in ROUND 40~59, F4 is used in ROUND 60~79
-*/
-#define F1(B,C,D) (((B)&(C))^(~(B)&(D)))
-#define F2(B,C,D) ((B)^(C)^(D))
-#define F3(B,C,D) (((B)&(C))^((B)&(D))^((C)&(D)))
-#define F4(B,C,D) ((B)^(C)^(D))
-
-/*
-* Use different K in different ROUND
-*/
-#define K00_19 0x5A827999
-#define K20_39 0x6ED9EBA1
-#define K40_59 0x8F1BBCDC
-#define K60_79 0xCA62C1D6
-
-/*
-* Another implementation of the ROUND transformation:
-* (here the T is a temp variable)
-* For t=0 to 79:
-* {
-*     T=rotl(A,5)+Func(B,C,D)+K+W[t]+E;
-*     E=D; D=C; C=rotl(B,30); B=A; A=T;
-* }
-*/
-#define ROUND(t,A,B,C,D,E,Func,K) E+=rotl(A,5)+Func(B,C,D)+W[t]+K; B=rotl(B,30);
-
-#define ROUND5(t,Func,K)  ROUND(t,A,B,C,D,E,Func,K);\
-                          ROUND(t+1,E,A,B,C,D,Func,K);\
-                          ROUND(t+2,D,E,A,B,C,Func,K );\
-                          ROUND(t+3,C,D,E,A,B,Func,K);\
-                          ROUND(t+4,B,C,D,E,A,Func,K)
-
-#define ROUND20(t,Func,K) ROUND5(t,Func,K);\
-                          ROUND5(t+5,Func,K);\
-                          ROUND5(t+10,Func,K);\
-                          ROUND5(t+15,Func,K)
-
-/*
-* Define constant of the initial vector
-*/
-const uint32_t SHA1::IV[SHA1_DIGEST_WORDS] = {
-    0x67452301, 
-    0xEFCDAB89, 
-    0x98BADCFE, 
-    0x10325476, 
-    0xC3D2E1F0
-};
-
-/*
-* the message must be the big-endian32 (or left-most word) 
-* before calling the transform() function.
-*/
-const static uint32_t iii=1;
-const static bool littleEndian = *(uint8_t*)&iii!=0;
-
-inline void	make_big_endian32(uint32_t *data, unsigned n) 
-{
-    if (littleEndian) for (; n>0; ++data,--n) *data = __sls_swap32(*data);
-}
-
 inline size_t min(size_t a,size_t b) {return a<b ? a : b;}
-
-void SHA1::transform()
-{   
-    uint32_t W[80];
-    memcpy(W, M, SHA1_INPUT_BYTES);
-    memset((uint8_t*)W+SHA1_INPUT_BYTES, 0, sizeof(W)-SHA1_INPUT_BYTES);
-    for (unsigned t=16; t<80; t++) {
-        W[t] = rotl(W[t-16]^W[t-14]^W[t-8]^W[t-3],1);
-    }
-
-    uint32_t A = H[0];
-    uint32_t B = H[1];
-    uint32_t C = H[2];
-    uint32_t D = H[3];
-    uint32_t E = H[4];
-
-    ROUND20( 0,F1,K00_19);
-    ROUND20(20,F2,K20_39);
-    ROUND20(40,F3,K40_59);
-    ROUND20(60,F4,K60_79);
-  
-    H[0] += A;
-    H[1] += B;
-    H[2] += C;
-    H[3] += D;
-    H[4] += E;
-}
-
-void SHA1::add(const uint8_t* data, size_t data_len)
-{
-    unsigned mlen=(unsigned)((bits>>3)%SHA1_INPUT_BYTES);
-    bits += (uint64_t)data_len<<3;
-    unsigned use = (unsigned)min((size_t)(SHA1_INPUT_BYTES - mlen), data_len);
-    memcpy(M+mlen, data, use); 
-    mlen += use;
-
-    while (mlen==SHA1_INPUT_BYTES) {
-        data_len -= use; 
-        data += use;
-        make_big_endian32((uint32_t*)M, SHA1_INPUT_WORDS);
-        transform(); 
-        use=(unsigned)min((size_t)SHA1_INPUT_BYTES, data_len);
-        memcpy(M,data,use); 
-        mlen=use;
-    }
-}
-
-uint8_t *SHA1::result()
-{
-    unsigned mlen = (unsigned)((bits>>3)%SHA1_INPUT_BYTES), padding = SHA1_INPUT_BYTES - mlen;
-    M[mlen++] = 0x80;
-    if (padding > BIT_COUNT_BYTES) {
-        memset(M+mlen, 0x00, padding-BIT_COUNT_BYTES);
-        make_big_endian32((uint32_t*)M, SHA1_INPUT_WORDS-BIT_COUNT_WORDS);
-    } 
-    else {
-        memset(M+mlen, 0x00, SHA1_INPUT_BYTES - mlen);
-        make_big_endian32((uint32_t*)M, SHA1_INPUT_WORDS);
-        transform();
-        memset(M, 0x00, SHA1_INPUT_BYTES-BIT_COUNT_BYTES);
-    }
-
-    uint64_t temp = littleEndian ? bits<<32 | bits>>32 : bits;
-    memcpy(M + SHA1_INPUT_BYTES - BIT_COUNT_BYTES, &temp, BIT_COUNT_BYTES);
-    transform();
-    make_big_endian32(H, SHA1_DIGEST_WORDS);
-    return (uint8_t*)H;
-}
 
 template<typename T>
 inline void axor(T *p1, const T *p2, size_t len) 
@@ -499,35 +322,179 @@ inline void axor(T *p1, const T *p2, size_t len)
     for (; len != 0; --len) *p1++ ^= *p2++;
 }
 
-HMAC::HMAC(const uint8_t *key, size_t lkey)
+const uint32_t SHA256::IV[SHA256_DIGEST_WORDS] = {
+    0x6a09e667u, 0xbb67ae85u, 0x3c6ef372u, 0xa54ff53au,
+    0x510e527fu, 0x9b05688cu, 0x1f83d9abu, 0x5be0cd19u
+};
+
+const uint32_t SHA256::K[64] = {
+    0x428a2f98u, 0x71374491u, 0xb5c0fbcfu, 0xe9b5dba5u,
+    0x3956c25bu, 0x59f111f1u, 0x923f82a4u, 0xab1c5ed5u,
+    0xd807aa98u, 0x12835b01u, 0x243185beu, 0x550c7dc3u,
+    0x72be5d74u, 0x80deb1feu, 0x9bdc06a7u, 0xc19bf174u,
+    0xe49b69c1u, 0xefbe4786u, 0x0fc19dc6u, 0x240ca1ccu,
+    0x2de92c6fu, 0x4a7484aau, 0x5cb0a9dcu, 0x76f988dau,
+    0x983e5152u, 0xa831c66du, 0xb00327c8u, 0xbf597fc7u,
+    0xc6e00bf3u, 0xd5a79147u, 0x06ca6351u, 0x14292967u,
+    0x27b70a85u, 0x2e1b2138u, 0x4d2c6dfcu, 0x53380d13u,
+    0x650a7354u, 0x766a0abbu, 0x81c2c92eu, 0x92722c85u,
+    0xa2bfe8a1u, 0xa81a664bu, 0xc24b8b70u, 0xc76c51a3u,
+    0xd192e819u, 0xd6990624u, 0xf40e3585u, 0x106aa070u,
+    0x19a4c116u, 0x1e376c08u, 0x2748774cu, 0x34b0bcb5u,
+    0x391c0cb3u, 0x4ed8aa4au, 0x5b9cca4fu, 0x682e6ff3u,
+    0x748f82eeu, 0x78a5636fu, 0x84c87814u, 0x8cc70208u,
+    0x90befffau, 0xa4506cebu, 0xbef9a3f7u, 0xc67178f2u
+};
+
+static inline uint32_t sha256_rotr(uint32_t x, unsigned n)
+{
+    return (x >> n) | (x << (32 - n));
+}
+
+void SHA256::init()
+{
+    bits = 0;
+    memcpy(H, IV, sizeof(H));
+    memset(M, 0, sizeof(M));
+    memset(digest, 0, sizeof(digest));
+}
+
+void SHA256::transform(const uint8_t block[SHA256_INPUT_BYTES])
+{
+    uint32_t W[64];
+    for (unsigned t = 0; t < 16; ++t)
+    {
+        size_t i = static_cast<size_t>(t) * 4;
+        W[t] = (static_cast<uint32_t>(block[i]) << 24)
+             | (static_cast<uint32_t>(block[i + 1]) << 16)
+             | (static_cast<uint32_t>(block[i + 2]) << 8)
+             | static_cast<uint32_t>(block[i + 3]);
+    }
+    for (unsigned t = 16; t < 64; ++t)
+    {
+        uint32_t s0 = sha256_rotr(W[t - 15], 7) ^ sha256_rotr(W[t - 15], 18) ^ (W[t - 15] >> 3);
+        uint32_t s1 = sha256_rotr(W[t - 2], 17) ^ sha256_rotr(W[t - 2], 19) ^ (W[t - 2] >> 10);
+        W[t] = W[t - 16] + s0 + W[t - 7] + s1;
+    }
+
+    uint32_t a = H[0], b = H[1], c = H[2], d = H[3];
+    uint32_t e = H[4], f = H[5], g = H[6], h = H[7];
+
+    for (unsigned t = 0; t < 64; ++t)
+    {
+        uint32_t S1 = sha256_rotr(e, 6) ^ sha256_rotr(e, 11) ^ sha256_rotr(e, 25);
+        uint32_t ch = (e & f) ^ ((~e) & g);
+        uint32_t temp1 = h + S1 + ch + K[t] + W[t];
+        uint32_t S0 = sha256_rotr(a, 2) ^ sha256_rotr(a, 13) ^ sha256_rotr(a, 22);
+        uint32_t maj = (a & b) ^ (a & c) ^ (b & c);
+        uint32_t temp2 = S0 + maj;
+
+        h = g;
+        g = f;
+        f = e;
+        e = d + temp1;
+        d = c;
+        c = b;
+        b = a;
+        a = temp1 + temp2;
+    }
+
+    H[0] += a;
+    H[1] += b;
+    H[2] += c;
+    H[3] += d;
+    H[4] += e;
+    H[5] += f;
+    H[6] += g;
+    H[7] += h;
+}
+
+void SHA256::add(const uint8_t* data, size_t data_len)
+{
+    if (data_len == 0)
+    {
+        return;
+    }
+    unsigned mlen = static_cast<unsigned>((bits >> 3) % SHA256_INPUT_BYTES);
+    bits += static_cast<uint64_t>(data_len) << 3;
+    unsigned use = static_cast<unsigned>(min(static_cast<size_t>(SHA256_INPUT_BYTES - mlen), data_len));
+    memcpy(M + mlen, data, use);
+    mlen += use;
+
+    while (mlen == SHA256_INPUT_BYTES)
+    {
+        data_len -= use;
+        data += use;
+        transform(M);
+        use = static_cast<unsigned>(min(static_cast<size_t>(SHA256_INPUT_BYTES), data_len));
+        memcpy(M, data, use);
+        mlen = use;
+    }
+}
+
+const uint8_t *SHA256::result()
+{
+    unsigned mlen = static_cast<unsigned>((bits >> 3) % SHA256_INPUT_BYTES);
+    unsigned padding = SHA256_INPUT_BYTES - mlen;
+    M[mlen++] = 0x80;
+    if (padding > BIT_COUNT_BYTES)
+    {
+        memset(M + mlen, 0x00, padding - BIT_COUNT_BYTES);
+    }
+    else
+    {
+        memset(M + mlen, 0x00, SHA256_INPUT_BYTES - mlen);
+        transform(M);
+        memset(M, 0x00, SHA256_INPUT_BYTES - BIT_COUNT_BYTES);
+    }
+
+    for (unsigned i = 0; i < 8; ++i)
+    {
+        M[SHA256_INPUT_BYTES - 8 + i] = static_cast<uint8_t>((bits >> (56 - i * 8)) & 0xffu);
+    }
+    transform(M);
+
+    for (unsigned i = 0; i < SHA256_DIGEST_WORDS; ++i)
+    {
+        digest[i * 4] = static_cast<uint8_t>((H[i] >> 24) & 0xffu);
+        digest[i * 4 + 1] = static_cast<uint8_t>((H[i] >> 16) & 0xffu);
+        digest[i * 4 + 2] = static_cast<uint8_t>((H[i] >> 8) & 0xffu);
+        digest[i * 4 + 3] = static_cast<uint8_t>(H[i] & 0xffu);
+    }
+    return digest;
+}
+
+HmacSHA256::HmacSHA256(const uint8_t *key, size_t lkey)
 {
     init(key, lkey);
 }
 
-void HMAC::init(const uint8_t *key, size_t lkey)
+void HmacSHA256::init(const uint8_t *key, size_t lkey)
 {
     in.init();
     out.init();
-    
-    uint8_t ipad[SHA1_INPUT_BYTES];
-    uint8_t opad[SHA1_INPUT_BYTES];
-    memset(ipad, 0x36, sizeof(ipad)); 
+
+    uint8_t ipad[SHA256_INPUT_BYTES];
+    uint8_t opad[SHA256_INPUT_BYTES];
+    memset(ipad, 0x36, sizeof(ipad));
     memset(opad, 0x5c, sizeof(opad));
-    
-    if (lkey <= SHA1_INPUT_BYTES) {
-        axor(ipad, key, lkey); 
+
+    if (lkey <= SHA256_INPUT_BYTES)
+    {
+        axor(ipad, key, lkey);
         axor(opad, key, lkey);
     }
-    else {
-		SHA1 tmp; 
-        tmp.add(key, lkey); 
-		const uint8_t *key2 = tmp.result();
-		axor(ipad, key2, SHA1_DIGEST_BYTES); 
-		axor(opad, key2, SHA1_DIGEST_BYTES);
+    else
+    {
+        SHA256 tmp;
+        tmp.add(key, lkey);
+        const uint8_t *key2 = tmp.result();
+        axor(ipad, key2, SHA256_DIGEST_BYTES);
+        axor(opad, key2, SHA256_DIGEST_BYTES);
     }
-    
-    in.add((uint8_t*)ipad, sizeof(ipad)); 
-    out.add((uint8_t*)opad, sizeof(opad));
+
+    in.add(ipad, sizeof(ipad));
+    out.add(opad, sizeof(opad));
 }
 
 void Base64Encoding(std::istream& is, std::ostream& os, char makeupChar, const char *alphabet)

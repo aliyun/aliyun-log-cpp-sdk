@@ -339,3 +339,72 @@ TEST_CASE("resource parsers preserve string collections")
     CHECK(group.GetCreateTime() == 11);
     CHECK(group.GetLastModifyTime() == 22);
 }
+
+namespace
+{
+std::string BytesToHexLower(const uint8_t* data, size_t len)
+{
+    static const char* digits = "0123456789abcdef";
+    std::string out(len * 2, '0');
+    for (size_t i = 0; i < len; ++i)
+    {
+        out[i * 2] = digits[(data[i] >> 4) & 0x0f];
+        out[i * 2 + 1] = digits[data[i] & 0x0f];
+    }
+    return out;
+}
+}
+
+TEST_CASE("SHA256 and HmacSHA256 match standard test vectors")
+{
+    SHA256 emptyHash;
+    CHECK(BytesToHexLower(emptyHash.result(), SHA256_DIGEST_BYTES) ==
+          "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+
+    SHA256 abcHash;
+    const std::string abc = "abc";
+    abcHash.add(reinterpret_cast<const uint8_t*>(abc.data()), abc.size());
+    CHECK(BytesToHexLower(abcHash.result(), SHA256_DIGEST_BYTES) ==
+          "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+
+    SHA256 boundaryHash;
+    const std::string boundary = "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq";
+    boundaryHash.add(reinterpret_cast<const uint8_t*>(boundary.data()), boundary.size());
+    CHECK(BytesToHexLower(boundaryHash.result(), SHA256_DIGEST_BYTES) ==
+          "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1");
+
+    const std::string key1(20, 0x0b);
+    const std::string data1 = "Hi There";
+    HmacSHA256 hmac1(reinterpret_cast<const uint8_t*>(key1.data()), key1.size());
+    hmac1.add(reinterpret_cast<const uint8_t*>(data1.data()), data1.size());
+    CHECK(BytesToHexLower(hmac1.result(), SHA256_DIGEST_BYTES) ==
+          "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7");
+
+    const std::string key6(131, static_cast<char>(0xaa));
+    const std::string data6 = "Test Using Larger Than Block-Size Key - Hash Key First";
+    HmacSHA256 hmac6(reinterpret_cast<const uint8_t*>(key6.data()), key6.size());
+    hmac6.add(reinterpret_cast<const uint8_t*>(data6.data()), data6.size());
+    CHECK(BytesToHexLower(hmac6.result(), SHA256_DIGEST_BYTES) ==
+          "60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54");
+}
+
+TEST_CASE("LOGAdapter and LOGClient default to hmac-sha256 V1 signatures")
+{
+    std::map<std::string, std::string> headers;
+    headers[X_LOG_APIVERSION] = "0.6.0";
+    headers[X_LOG_BODYRAWSIZE] = "0";
+    headers[X_LOG_SIGNATUREMETHOD] = HMAC_SHA256;
+    headers[DATE] = "Mon, 3 Jan 2010 08:33:47 GMT";
+    std::map<std::string, std::string> params;
+    params["offset"] = "0";
+    params["size"] = "10";
+
+    CHECK(LOGAdapter::GetUrlSignature("GET", "/logstores", headers, params, "", "mockAccessKeySecret") ==
+          "c81KP+hRdkNKYvlSWyTK9xHLvA3tfVyWbWvAK3Kv2Hg=");
+
+    ResetTransport("{\"count\":0,\"total\":0,\"logstores\":[]}");
+    TestClient client("https://logs.example.com");
+    client.ListLogStores("demo");
+    CHECK(capturedRequest.headers[X_LOG_SIGNATUREMETHOD] == "hmac-sha256");
+    CHECK(capturedRequest.headers[AUTHORIZATION].rfind("LOG access-id-for-unit-tests:", 0) == 0);
+}
