@@ -16,6 +16,11 @@
 #define SHA1_INPUT_BYTES    (SHA1_INPUT_WORDS*sizeof(uint32_t))
 #define SHA1_DIGEST_BYTES   (SHA1_DIGEST_WORDS*sizeof(uint32_t))
 
+#define SHA256_INPUT_WORDS  16
+#define SHA256_DIGEST_WORDS 8
+#define SHA256_INPUT_BYTES  (SHA256_INPUT_WORDS*sizeof(uint32_t))
+#define SHA256_DIGEST_BYTES (SHA256_DIGEST_WORDS*sizeof(uint32_t))
+
 #define BIT_COUNT_WORDS     2
 #define BIT_COUNT_BYTES     (BIT_COUNT_WORDS*sizeof(uint32_t))
 
@@ -79,6 +84,54 @@ public:
 private:
     SHA1 in, out;
 
+};
+
+class SHA256
+{
+public:
+    SHA256() { init(); }
+    SHA256(const SHA256& s)
+    {
+        bits = s.bits;
+        memcpy(H, s.H, sizeof(H));
+        memcpy(M, s.M, sizeof(M));
+        memcpy(digest, s.digest, sizeof(digest));
+    }
+    void init();
+    void add(const uint8_t *data, size_t len);
+    const uint8_t *result();
+private:
+    uint64_t bits;
+    uint32_t H[SHA256_DIGEST_WORDS];
+    uint8_t M[SHA256_INPUT_BYTES];
+    uint8_t digest[SHA256_DIGEST_BYTES];
+
+    static const uint32_t IV[SHA256_DIGEST_WORDS];
+    static const uint32_t K[64];
+    void transform(const uint8_t block[SHA256_INPUT_BYTES]);
+};
+
+class HmacSHA256
+{
+public:
+    HmacSHA256(const uint8_t *key, size_t lkey);
+    HmacSHA256(const HmacSHA256& hm) : in(hm.in), out(hm.out) {}
+
+    void init(const uint8_t *key, size_t lkey);
+
+    void add(const uint8_t *data, size_t len)
+    {
+        in.add(data, len);
+    }
+
+    const uint8_t *result()
+    {
+        out.add(in.result(), SHA256_DIGEST_BYTES);
+        return out.result();
+    }
+
+private:
+    SHA256 in, out;
 };
 
 class CompressAlgorithm

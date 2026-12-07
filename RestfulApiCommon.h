@@ -87,6 +87,7 @@ extern const char *const X_LOG_CPU_CORES;           // = "x-log-cpu-cores";
 extern const char* const HTTP_ACCEPT;// = "accept";
 extern const char* const DEFLATE;//= "deflate";
 extern const char* const HMAC_SHA1;//= "hmac-sha1";
+extern const char* const HMAC_SHA256;//= "hmac-sha256";
 extern const char* const CONTENT_LENGTH;//= "Content-Length";
 extern const char* const CONTENT_TYPE;//= "Content-Type";
 extern const char* const CONTENT_MD5;//= "Content-MD5";
